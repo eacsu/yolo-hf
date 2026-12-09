@@ -1,0 +1,44 @@
+[project]
+name = "yolo-hf"
+version = "0.1.0"
+description = "原生 PyTorch YOLO 目标检测与 Hugging Face 权重加载"
+authors = [{name = "migo", email = "1695587905@qq.com"}]
+readme = "README.md"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "torch>=2.8,<2.9",
+    "torchvision>=0.23,<0.24",
+    "safetensors>=0.5,<1",
+    "huggingface-hub>=0.34,<3",
+    "einops>=0.8,<1",
+    "numpy>=1.26,<3",
+    "Pillow>=10,<14",
+    "typer>=0.16,<1",
+]
+
+[project.scripts]
+yolo-hf = "yolo_hf.commands.app:app"
+
+[tool.poetry]
+packages = [{include = "yolo_hf", from = "src"}]
+
+[tool.poetry.group.test]
+optional = true
+
+[tool.poetry.group.test.dependencies]
+pytest = "^8.4"
+
+[tool.poetry.group.convert]
+optional = true
+
+[tool.poetry.group.convert.dependencies]
+ultralytics = "8.4.231"
+
+[[tool.poetry.source]]
+name = "tsinghua"
+url = "https://pypi.tuna.tsinghua.edu.cn/simple"
+priority = "primary"
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"
