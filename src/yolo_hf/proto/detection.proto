@@ -1,0 +1,64 @@
+syntax = "proto3";
+
+package yolo.v1;
+
+service DetectionService {
+  rpc Detect(DetectRequest) returns (FrameResult);
+  rpc StreamDetect(stream StreamRequest) returns (stream FrameResult);
+  rpc Ready(ReadyRequest) returns (ReadyResponse);
+}
+
+message DetectionOptions {
+  optional float confidence = 1;
+  repeated string classes = 2;
+  repeated string prompts = 3;
+}
+
+message Frame {
+  uint64 frame_id = 1;
+  bytes jpeg = 2;
+}
+
+message DetectRequest {
+  Frame frame = 1;
+  DetectionOptions options = 2;
+}
+
+// A stream starts with options. Subsequent messages carry monotonically increasing frame IDs.
+message StreamRequest {
+  oneof packet {
+    DetectionOptions options = 1;
+    Frame frame = 2;
+  }
+}
+
+message Detection {
+  float left = 1;
+  float top = 2;
+  float right = 3;
+  float bottom = 4;
+  float score = 5;
+  uint32 class_id = 6;
+  string label = 7;
+}
+
+message FrameResult {
+  uint64 frame_id = 1;
+  uint32 width = 2;
+  uint32 height = 3;
+  repeated Detection detections = 4;
+  double processing_ms = 5;
+  double queue_ms = 6;
+}
+
+message ReadyRequest {}
+
+message ReadyResponse {
+  bool ready = 1;
+  string model = 2;
+  uint32 active_streams = 3;
+  uint32 queued = 4;
+  uint64 rejected = 5;
+  uint64 expired = 6;
+  uint64 processed = 7;
+}

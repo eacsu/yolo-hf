@@ -1,21 +1,6 @@
-"""模型架构注册及检测头语义。"""
-
-from dataclasses import dataclass
-
-from torch import nn
-
+from .registry import ARCHITECTURES, Architecture
+from .yolo11 import Yolo11
 from .yolo26 import Yolo26
-
-
-@dataclass(frozen=True)
-class Architecture:
-    model: type[nn.Module]
-    variants: str
-    bins: int
-    one_to_one: bool
-    text_prompts: bool = False
-
-
-ARCHITECTURES = {
-    "yolo26": Architecture(Yolo26, "nsmlx", bins=1, one_to_one=True),
-}
+from .yoloe import YoloE26
+from .yolov8 import YoloV8
+from .yolov10 import YoloV10
