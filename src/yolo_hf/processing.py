@@ -1,58 +1,14 @@
 """图像变换和检测框解码。"""
 
-from dataclasses import dataclass
-
 from einops import rearrange
-import numpy as np
-from PIL import Image
 import torch
 from torch import Tensor
-from torch.nn import functional as F
 from torchvision.ops import batched_nms
+
+from .runtime.image import Letterbox as Letterbox, letterbox as letterbox, validate_size as validate_size
 
 STRIDES = (8, 16, 32)
 MAX_DETECTIONS = 300
-
-
-@dataclass(frozen=True)
-class Letterbox:
-    width: int
-    height: int
-    scale: float
-    left: int
-    top: int
-
-    def restore(self, boxes: Tensor) -> Tensor:
-        offset = boxes.new_tensor((self.left, self.top, self.left, self.top))
-        limits = boxes.new_tensor((self.width, self.height, self.width, self.height))
-        return ((boxes - offset) / self.scale).clamp_min(0).minimum(limits)
-
-
-def validate_size(size: int) -> None:
-    if not isinstance(size, int) or isinstance(size, bool) or size < 32 or size % 32:
-        raise ValueError("image_size must be a positive multiple of 32")
-
-
-def letterbox(image: Image.Image | np.ndarray, size: int) -> tuple[Tensor, Letterbox]:
-    if isinstance(image, Image.Image):
-        image = np.array(image.convert("RGB"))
-    if not isinstance(image, np.ndarray) or image.ndim != 3 or image.shape[-1] != 3 or image.dtype != np.uint8:
-        raise ValueError("Expected a PIL image or HWC RGB uint8 array")
-    height, width, _ = image.shape
-    if not height or not width:
-        raise ValueError("Image dimensions must be positive")
-    scale = min(size / width, size / height)
-    scaled_width = max(1, round(width * scale))
-    scaled_height = max(1, round(height * scale))
-    left = (size - scaled_width) // 2
-    top = (size - scaled_height) // 2
-
-    pixels = torch.from_numpy(image.copy() if not image.flags.writeable or any(s < 0 for s in image.strides) else image)
-    pixels = rearrange(pixels, "height width channels -> 1 channels height width").float()
-    if (scaled_height, scaled_width) != (height, width):
-        pixels = F.interpolate(pixels, (scaled_height, scaled_width), mode="bilinear", align_corners=False).round()
-    padding = (left, size - scaled_width - left, top, size - scaled_height - top)
-    return F.pad(pixels, padding, value=114) / 255.0, Letterbox(width, height, scale, left, top)
 
 
 def _decode_level(boxes: Tensor, stride: int, bins: int) -> Tensor:

@@ -11,9 +11,21 @@ dependencies = [
     "safetensors>=0.5,<1",
     "huggingface-hub>=0.34,<3",
     "einops>=0.8,<1",
+    "ftfy>=6.1,<7",
+    "regex>=2024.11",
+    "tokenizers>=0.21,<1",
     "numpy>=1.26,<3",
     "Pillow>=10,<14",
     "typer>=0.16,<1",
+]
+
+[project.optional-dependencies]
+grpc = ["grpcio==1.86.0", "protobuf>=7.35.1,<8"]
+demo = [
+    "grpcio==1.86.0",
+    "protobuf>=7.35.1,<8",
+    "fastapi>=0.116,<1",
+    "uvicorn[standard]>=0.35,<1",
 ]
 
 [project.scripts]
@@ -27,6 +39,7 @@ optional = true
 
 [tool.poetry.group.test.dependencies]
 pytest = "^8.4"
+playwright = "^1.56"
 
 [tool.poetry.group.convert]
 optional = true

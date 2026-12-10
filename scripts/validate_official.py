@@ -1,5 +1,6 @@
 """使用官方 eager 路径验证已转换的模型包。"""
 
+import json
 from pathlib import Path
 from typing import Annotated
 
@@ -8,12 +9,14 @@ from PIL import Image
 import torch
 import typer
 
-from convert_official import get_official_checkpoint, load_reference
+from convert_official import MANIFEST, checked_asset, get_official_checkpoint, load_reference
+from yolo_hf.models.yoloe.text import ClipTokenizer
 from yolo_hf import Detector
 from yolo_hf.models import ARCHITECTURES
 from yolo_hf.processing import letterbox
 
 app = typer.Typer()
+PROMPT_SETS = (("person",), ("bus", "person"), ("tie", "person", "traffic light"))
 
 
 def match_rows(actual: torch.Tensor, expected: torch.Tensor) -> None:
@@ -56,27 +59,48 @@ def validate(
         torch.backends.cuda.matmul.allow_tf32 = False
         torch.backends.cudnn.allow_tf32 = False
     with torch.inference_mode():
-        pixels = [np.asarray(Image.open(path).convert("RGB")) for path in images]
+        pixels = []
+        for path in images:
+            with Image.open(path) as picture:
+                pixels.append(np.array(picture.convert("RGB")))
         pixels.append(np.zeros((433, 271, 3), dtype=np.uint8))
+        if specification.text_prompts:
+            weights = json.loads(MANIFEST.read_text(encoding="utf-8"))
+            text_path, _ = checked_asset(weights["yoloe-26"], "mobileclip2_b.ts", cache)
+            text_reference = torch.jit.load(str(text_path), map_location="cpu").eval()
+        else:
+            text_reference = None
         for scale in specification.variants if variant == "all" else (variant,):
             checkpoint, _ = get_official_checkpoint(architecture, scale, cache)
             reference = load_reference(checkpoint).to(device)
+            if specification.text_prompts:
+                reference.model[-1].export = True
             if specification.one_to_one:
                 reference.model[-1].end2end = True
             name = checkpoint.stem.removesuffix("-seg")
+            prompt_sets = PROMPT_SETS if specification.text_prompts else ((),)
             for size in (640, 320):
                 detector = Detector.from_pretrained(bundles / name, device=device, image_size=size)
-                for index, image in enumerate(pixels):
-                    expected = official_boxes(reference, image, size, device, specification.one_to_one)
-                    detections = detector.predict(image)
-                    if name == "yolo26n" and size == 640 and index == 0 and images[0].name == "bus.jpg":
-                        assert any(row.label == "person" for row in detections)
-                    actual = torch.tensor([(*row.xyxy, row.score, row.class_id) for row in detections]).reshape(-1, 6)
-                    try:
-                        match_rows(actual, expected)
-                    except AssertionError as exc:
-                        raise AssertionError(f"{name} size={size} image={index}") from exc
-                typer.echo(f"{name} {size} FP32: {len(pixels)} images aligned")
+                for prompts in prompt_sets:
+                    if text_reference is not None:
+                        tokenizer = ClipTokenizer(bundles / name)
+                        tokens = tokenizer(prompts)
+                        embeddings = text_reference(tokens).to(device)
+                        adapted = reference.model[-1].get_tpe(embeddings.unsqueeze(0))
+                        reference.set_classes(list(prompts), adapted)
+                    for index, image in enumerate(pixels):
+                        expected = official_boxes(reference, image, size, device, specification.one_to_one)
+                        detections = detector.predict(image, prompts=prompts)
+                        if name == "yolo26n" and size == 640 and index == 0 and images[0].name == "bus.jpg":
+                            assert any(row.label == "person" for row in detections)
+                        actual = torch.tensor(
+                            [(*row.xyxy, row.score, row.class_id) for row in detections],
+                        ).reshape(-1, 6)
+                        try:
+                            match_rows(actual, expected)
+                        except AssertionError as exc:
+                            raise AssertionError(f"{name} size={size} image={index} prompts={prompts}") from exc
+                typer.echo(f"{name} {size} FP32: {len(pixels)} images × {len(prompt_sets)} vocabularies aligned")
 
 
 if __name__ == "__main__":
